@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% set active = "memory" %}
+{% block title %}Memory — Lovelace{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-bold mb-6">Memory</h2>
+
+<!-- Long-term memory -->
+<div class="bg-gray-800 rounded-lg border border-gray-700 mb-6">
+    <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+        <h3 class="font-semibold">Long-term Memory</h3>
+        <button onclick="toggleEdit()" id="edit-btn" class="text-sm text-purple-400 hover:text-purple-300">Edit</button>
+    </div>
+    <div id="ltm-view" class="p-4">
+        <pre id="ltm-content" class="text-sm text-gray-300 whitespace-pre-wrap">Loading...</pre>
+    </div>
+    <div id="ltm-edit" class="p-4 hidden">
+        <textarea id="ltm-editor" rows="10"
+                  class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500"></textarea>
+        <div class="flex justify-end gap-2 mt-2">
+            <button onclick="toggleEdit()" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm">Cancel</button>
+            <button onclick="saveLtm()" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 rounded text-sm">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- Episodic memory -->
+<div class="bg-gray-800 rounded-lg border border-gray-700">
+    <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+        <h3 class="font-semibold">Episodic Memory</h3>
+        <div class="flex gap-2">
+            <input type="text" id="episode-search" placeholder="Search episodes..."
+                   class="bg-gray-700 border border-gray-600 rounded px-3 py-1 text-sm text-white focus:outline-none focus:border-purple-500">
+            <button onclick="searchEpisodes()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">Search</button>
+        </div>
+    </div>
+    <div id="episodes-list" class="divide-y divide-gray-700/50">
+        <div class="p-4 text-gray-500 text-sm">Loading...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function loadLtm() {
+    fetch('/api/memory/long-term').then(r => r.json()).then(data => {
+        document.getElementById('ltm-content').textContent = data.content || '(empty)';
+        document.getElementById('ltm-editor').value = data.content || '';
+    });
+}
+
+function toggleEdit() {
+    document.getElementById('ltm-view').classList.toggle('hidden');
+    document.getElementById('ltm-edit').classList.toggle('hidden');
+}
+
+function saveLtm() {
+    const content = document.getElementById('ltm-editor').value;
+    fetch('/api/memory/long-term', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({content}),
+    }).then(() => {
+        toggleEdit();
+        loadLtm();
+    });
+}
+
+function loadEpisodes() {
+    fetch('/api/memory/episodes?limit=20').then(r => r.json()).then(episodes => {
+        renderEpisodes(episodes);
+    });
+}
+
+function searchEpisodes() {
+    const q = document.getElementById('episode-search').value;
+    if (!q) { loadEpisodes(); return; }
+    fetch(`/api/memory/episodes/search?q=${encodeURIComponent(q)}`).then(r => r.json()).then(episodes => {
+        renderEpisodes(episodes);
+    });
+}
+
+function renderEpisodes(episodes) {
+    const container = document.getElementById('episodes-list');
+    if (!episodes.length) {
+        container.innerHTML = '<div class="p-4 text-gray-500 text-sm">No episodes found.</div>';
+        return;
+    }
+    container.innerHTML = episodes.map(e => {
+        const time = e.created_at ? new Date(e.created_at).toLocaleString() : '';
+        return `<div class="px-4 py-3">
+            <div class="text-sm text-gray-300">${e.summary || ''}</div>
+            <div class="text-xs text-gray-500 mt-1">Task: ${(e.task_id || '').slice(0,8)}... &middot; ${time}</div>
+        </div>`;
+    }).join('');
+}
+
+document.getElementById('episode-search').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') searchEpisodes();
+});
+
+loadLtm();
+loadEpisodes();
+</script>
+{% endblock %}

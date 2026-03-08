@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% set active = "cron" %}
+{% block title %}Cron — Lovelace{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-6">
+    <h2 class="text-2xl font-bold">Cron Jobs</h2>
+    <button onclick="document.getElementById('new-cron-modal').classList.remove('hidden')"
+            class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded text-sm font-medium">
+        + New Job
+    </button>
+</div>
+
+<div id="cron-list" class="space-y-2">
+    <div class="text-gray-500 text-sm">Loading...</div>
+</div>
+
+<!-- New cron modal -->
+<div id="new-cron-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div class="bg-gray-800 rounded-lg border border-gray-700 w-full max-w-md p-6">
+        <h3 class="font-semibold mb-4">Create Cron Job</h3>
+        <form id="create-cron-form" class="space-y-3">
+            <div>
+                <label class="text-xs text-gray-400">Cron Expression</label>
+                <input type="text" id="cron-expr" placeholder="*/5 * * * *"
+                       class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500">
+            </div>
+            <div>
+                <label class="text-xs text-gray-400">Task Title</label>
+                <input type="text" id="cron-title" placeholder="Daily report"
+                       class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500">
+            </div>
+            <div>
+                <label class="text-xs text-gray-400">Task Message</label>
+                <textarea id="cron-message" placeholder="Instructions for the agent..." rows="3"
+                          class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"></textarea>
+            </div>
+            <div>
+                <label class="text-xs text-gray-400">Timezone</label>
+                <input type="text" id="cron-tz" value="UTC"
+                       class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500">
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="document.getElementById('new-cron-modal').classList.add('hidden')"
+                        class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">Cancel</button>
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded text-sm">Create</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function loadCronJobs() {
+    fetch('/api/cron').then(r => r.json()).then(jobs => {
+        const container = document.getElementById('cron-list');
+        if (!jobs.length) {
+            container.innerHTML = '<div class="bg-gray-800 rounded-lg border border-gray-700 p-6 text-center text-gray-500 text-sm">No cron jobs configured.</div>';
+            return;
+        }
+        container.innerHTML = jobs.map(j => {
+            const enabled = j.enabled !== false;
+            const nextRun = j.next_run ? new Date(j.next_run).toLocaleString() : '—';
+            const lastRun = j.last_run ? new Date(j.last_run).toLocaleString() : 'never';
+            return `<div class="bg-gray-800 border border-gray-700 rounded-lg p-4">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <span class="font-mono text-purple-400">${j.expression}</span>
+                        <span class="ml-2 text-xs text-gray-500">(${j.timezone || 'UTC'})</span>
+                        <div class="text-sm text-gray-300 mt-1">${j.task_template?.title || 'Scheduled task'}</div>
+                        <div class="text-xs text-gray-500 mt-1">Next: ${nextRun} &middot; Last: ${lastRun}</div>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="px-2 py-0.5 rounded text-xs ${enabled ? 'bg-green-900 text-green-300' : 'bg-gray-700 text-gray-400'}">${enabled ? 'enabled' : 'disabled'}</span>
+                        <button onclick="deleteCron('${j.id}')" class="text-xs text-red-400 hover:text-red-300">Delete</button>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    });
+}
+
+function deleteCron(jobId) {
+    if (!confirm('Delete this cron job?')) return;
+    fetch(`/api/cron/${jobId}`, {method: 'DELETE'}).then(() => loadCronJobs());
+}
+
+document.getElementById('create-cron-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const expression = document.getElementById('cron-expr').value;
+    const title = document.getElementById('cron-title').value;
+    const message = document.getElementById('cron-message').value;
+    const timezone = document.getElementById('cron-tz').value;
+    if (!expression) return;
+    await fetch('/api/cron', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            expression,
+            task_template: {title: title || 'Scheduled task', message: message || ''},
+            timezone,
+        }),
+    });
+    document.getElementById('new-cron-modal').classList.add('hidden');
+    loadCronJobs();
+});
+
+loadCronJobs();
+</script>
+{% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% set active = "dashboard" %}
+{% block title %}Dashboard — Lovelace{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-bold mb-6">Dashboard</h2>
+
+<!-- Stats cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Total Tokens Used</h3>
+        <div id="budget-total" hx-get="/api/metrics/budget" hx-trigger="load, every 30s" hx-swap="innerHTML"
+             class="text-2xl font-mono text-purple-400">—</div>
+    </div>
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Agent Loops Run</h3>
+        <div id="loops-total" class="text-2xl font-mono text-blue-400">—</div>
+    </div>
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Health</h3>
+        <div id="health-card" hx-get="/api/health" hx-trigger="load, every 30s" hx-swap="innerHTML"
+             class="text-2xl font-mono">—</div>
+    </div>
+</div>
+
+<!-- Recent tasks -->
+<div class="bg-gray-800 rounded-lg border border-gray-700">
+    <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+        <h3 class="font-semibold">Recent Tasks</h3>
+        <a href="/tasks" class="text-sm text-purple-400 hover:text-purple-300">View all</a>
+    </div>
+    <div id="recent-tasks" hx-get="/api/tasks?limit=10" hx-trigger="load, every 15s" hx-swap="innerHTML">
+        <div class="p-4 text-gray-500 text-sm">Loading tasks...</div>
+    </div>
+</div>
+
+<!-- Recent events -->
+<div class="bg-gray-800 rounded-lg border border-gray-700 mt-6">
+    <div class="px-4 py-3 border-b border-gray-700">
+        <h3 class="font-semibold">Recent Events</h3>
+    </div>
+    <div id="recent-events" hx-get="/api/events?limit=15" hx-trigger="load, every 15s" hx-swap="innerHTML">
+        <div class="p-4 text-gray-500 text-sm">Loading events...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.body.addEventListener('htmx:afterSwap', function(evt) {
+    const id = evt.detail.target.id;
+
+    if (id === 'budget-total' || id === 'loops-total') {
+        try {
+            const data = JSON.parse(document.getElementById('budget-total').innerText);
+            document.getElementById('budget-total').innerText = (data.total_tokens_used || 0).toLocaleString();
+            document.getElementById('loops-total').innerText = (data.total_loops || 0).toLocaleString();
+        } catch(e) {}
+    }
+
+    if (id === 'health-card') {
+        try {
+            const data = JSON.parse(evt.detail.target.innerText);
+            const color = data.status === 'ok' ? 'text-green-400' : 'text-yellow-400';
+            evt.detail.target.innerHTML = `<span class="${color}">${data.status}</span>`;
+        } catch(e) {}
+    }
+
+    if (id === 'recent-tasks') {
+        try {
+            const tasks = JSON.parse(evt.detail.target.innerText);
+            if (!tasks.length) {
+                evt.detail.target.innerHTML = '<div class="p-4 text-gray-500 text-sm">No tasks yet.</div>';
+                return;
+            }
+            const statusColors = {
+                completed: 'bg-green-900 text-green-300',
+                in_progress: 'bg-blue-900 text-blue-300',
+                pending: 'bg-gray-700 text-gray-300',
+                paused: 'bg-yellow-900 text-yellow-300',
+                failed: 'bg-red-900 text-red-300',
+            };
+            let html = '<table class="w-full text-sm"><thead><tr class="text-left text-gray-400 border-b border-gray-700">' +
+                '<th class="px-4 py-2">Title</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Tokens</th><th class="px-4 py-2">Created</th></tr></thead><tbody>';
+            tasks.slice(0, 10).forEach(t => {
+                const cls = statusColors[t.status] || 'bg-gray-700 text-gray-300';
+                const created = t.created_at ? new Date(t.created_at).toLocaleString() : '—';
+                html += `<tr class="border-b border-gray-700/50 hover:bg-gray-700/30">
+                    <td class="px-4 py-2"><a href="/tasks#${t.id}" class="text-purple-400 hover:underline">${t.title || '(untitled)'}</a></td>
+                    <td class="px-4 py-2"><span class="px-2 py-0.5 rounded text-xs ${cls}">${t.status}</span></td>
+                    <td class="px-4 py-2 font-mono text-gray-400">${(t.tokens_used || 0).toLocaleString()}</td>
+                    <td class="px-4 py-2 text-gray-400">${created}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            evt.detail.target.innerHTML = html;
+        } catch(e) {}
+    }
+
+    if (id === 'recent-events') {
+        try {
+            const events = JSON.parse(evt.detail.target.innerText);
+            if (!events.length) {
+                evt.detail.target.innerHTML = '<div class="p-4 text-gray-500 text-sm">No events yet.</div>';
+                return;
+            }
+            let html = '<div class="divide-y divide-gray-700/50">';
+            events.forEach(e => {
+                const time = e.created_at ? new Date(e.created_at).toLocaleTimeString() : '';
+                html += `<div class="px-4 py-2 flex items-center gap-3 text-sm">
+                    <span class="text-gray-500 font-mono text-xs w-20">${time}</span>
+                    <span class="text-purple-400">${e.event_type}</span>
+                    <span class="text-gray-500 truncate">${JSON.stringify(e.payload || {}).slice(0, 80)}</span>
+                </div>`;
+            });
+            html += '</div>';
+            evt.detail.target.innerHTML = html;
+        } catch(e) {}
+    }
+});
+</script>
+{% endblock %}

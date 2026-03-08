@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% set active = "soul" %}
+{% block title %}Soul — Lovelace{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-bold mb-6">Soul Configuration</h2>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- SOUL.md -->
+    <div class="bg-gray-800 rounded-lg border border-gray-700">
+        <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+            <h3 class="font-semibold">SOUL.md</h3>
+            <button onclick="saveSoul('soul')" class="text-sm text-purple-400 hover:text-purple-300">Save</button>
+        </div>
+        <div class="p-4">
+            <textarea id="soul-editor" rows="20"
+                      class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500"></textarea>
+        </div>
+    </div>
+
+    <!-- RULES.md -->
+    <div class="bg-gray-800 rounded-lg border border-gray-700">
+        <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+            <h3 class="font-semibold">RULES.md</h3>
+            <button onclick="saveSoul('rules')" class="text-sm text-purple-400 hover:text-purple-300">Save</button>
+        </div>
+        <div class="p-4">
+            <textarea id="rules-editor" rows="20"
+                      class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500"></textarea>
+        </div>
+    </div>
+</div>
+
+<!-- System prompt preview -->
+<div class="bg-gray-800 rounded-lg border border-gray-700 mt-6">
+    <div class="px-4 py-3 border-b border-gray-700 flex justify-between items-center">
+        <h3 class="font-semibold">System Prompt Preview</h3>
+        <button onclick="loadSoul()" class="text-sm text-gray-400 hover:text-gray-300">Refresh</button>
+    </div>
+    <div class="p-4">
+        <pre id="system-prompt" class="text-sm text-gray-400 whitespace-pre-wrap max-h-96 overflow-y-auto">Loading...</pre>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function loadSoul() {
+    fetch('/api/soul').then(r => r.json()).then(data => {
+        document.getElementById('soul-editor').value = data.soul || '';
+        document.getElementById('rules-editor').value = data.rules || '';
+        document.getElementById('system-prompt').textContent = data.system_prompt || '';
+    });
+}
+
+function saveSoul(source) {
+    const editorId = source === 'soul' ? 'soul-editor' : 'rules-editor';
+    const content = document.getElementById(editorId).value;
+    fetch('/api/soul', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({content, source}),
+    }).then(() => loadSoul());
+}
+
+loadSoul();
+</script>
+{% endblock %}

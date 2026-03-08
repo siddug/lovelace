@@ -1,0 +1,39 @@
+FROM python:3.11-slim
+
+# Execution sandbox — full development environment
+# Project files will be mounted into /workspace
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash \
+    curl \
+    git \
+    build-essential \
+    ca-certificates \
+    jq \
+    ripgrep \
+    tree \
+    wget \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Common Python tools
+RUN pip install --no-cache-dir \
+    httpx \
+    requests \
+    beautifulsoup4 \
+    && rm -rf /root/.cache
+
+# Node.js (for web development tasks)
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Workspace directory
+RUN mkdir -p /workspace
+WORKDIR /workspace
+
+# Non-root user for security
+RUN useradd -m -s /bin/bash agent
+USER agent
+
+CMD ["sleep", "infinity"]

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% set active = "metrics" %}
+{% block title %}Metrics — Lovelace{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-bold mb-6">Metrics</h2>
+
+<!-- Budget overview -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Total Tokens Used</h3>
+        <div id="m-tokens" class="text-2xl font-mono text-purple-400">—</div>
+    </div>
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Agent Loops</h3>
+        <div id="m-loops" class="text-2xl font-mono text-blue-400">—</div>
+    </div>
+    <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+        <h3 class="text-sm text-gray-400 mb-1">Avg Tokens / Loop</h3>
+        <div id="m-avg" class="text-2xl font-mono text-green-400">—</div>
+    </div>
+</div>
+
+<!-- Recent metrics table -->
+<div class="bg-gray-800 rounded-lg border border-gray-700">
+    <div class="px-4 py-3 border-b border-gray-700">
+        <h3 class="font-semibold">Recent Metrics</h3>
+    </div>
+    <div id="metrics-table" class="overflow-x-auto">
+        <div class="p-4 text-gray-500 text-sm">Loading...</div>
+    </div>
+</div>
+
+<!-- Budget usage by task -->
+<div class="bg-gray-800 rounded-lg border border-gray-700 mt-6">
+    <div class="px-4 py-3 border-b border-gray-700">
+        <h3 class="font-semibold">Budget Usage by Task</h3>
+    </div>
+    <div id="budget-table" class="overflow-x-auto">
+        <div class="p-4 text-gray-500 text-sm">Loading...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function loadBudget() {
+    fetch('/api/metrics/budget').then(r => r.json()).then(data => {
+        document.getElementById('m-tokens').textContent = (data.total_tokens_used || 0).toLocaleString();
+        document.getElementById('m-loops').textContent = (data.total_loops || 0).toLocaleString();
+        const avg = data.total_loops ? Math.round(data.total_tokens_used / data.total_loops) : 0;
+        document.getElementById('m-avg').textContent = avg.toLocaleString();
+    });
+}
+
+function loadMetrics() {
+    fetch('/api/metrics?limit=50').then(r => r.json()).then(metrics => {
+        const container = document.getElementById('metrics-table');
+        if (!metrics.length) {
+            container.innerHTML = '<div class="p-4 text-gray-500 text-sm">No metrics recorded yet.</div>';
+            return;
+        }
+        let html = '<table class="w-full text-sm"><thead><tr class="text-left text-gray-400 border-b border-gray-700">' +
+            '<th class="px-4 py-2">Name</th><th class="px-4 py-2">Value</th><th class="px-4 py-2">Tags</th><th class="px-4 py-2">Time</th></tr></thead><tbody>';
+        metrics.forEach(m => {
+            const time = m.created_at ? new Date(m.created_at).toLocaleString() : '';
+            const tags = m.tags ? JSON.stringify(m.tags) : '';
+            html += `<tr class="border-b border-gray-700/50">
+                <td class="px-4 py-2 text-purple-400">${m.name}</td>
+                <td class="px-4 py-2 font-mono">${m.value}</td>
+                <td class="px-4 py-2 text-gray-500 text-xs">${tags}</td>
+                <td class="px-4 py-2 text-gray-500">${time}</td>
+            </tr>`;
+        });
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    });
+}
+
+function loadBudgetByTask() {
+    fetch('/api/tasks?limit=20').then(r => r.json()).then(tasks => {
+        const container = document.getElementById('budget-table');
+        const withTokens = tasks.filter(t => t.tokens_used > 0);
+        if (!withTokens.length) {
+            container.innerHTML = '<div class="p-4 text-gray-500 text-sm">No budget usage yet.</div>';
+            return;
+        }
+        let html = '<table class="w-full text-sm"><thead><tr class="text-left text-gray-400 border-b border-gray-700">' +
+            '<th class="px-4 py-2">Task</th><th class="px-4 py-2">Status</th><th class="px-4 py-2 text-right">Tokens Used</th><th class="px-4 py-2 text-right">Budget</th></tr></thead><tbody>';
+        withTokens.forEach(t => {
+            const pct = t.budget_max_tokens ? Math.round((t.tokens_used / t.budget_max_tokens) * 100) : 0;
+            html += `<tr class="border-b border-gray-700/50">
+                <td class="px-4 py-2">${t.title || t.id.slice(0,8)}</td>
+                <td class="px-4 py-2"><span class="text-xs">${t.status}</span></td>
+                <td class="px-4 py-2 font-mono text-right">${(t.tokens_used || 0).toLocaleString()}</td>
+                <td class="px-4 py-2 text-right">
+                    <div class="flex items-center gap-2 justify-end">
+                        <div class="w-24 bg-gray-700 rounded-full h-2">
+                            <div class="bg-purple-500 h-2 rounded-full" style="width: ${Math.min(pct, 100)}%"></div>
+                        </div>
+                        <span class="text-xs text-gray-400">${pct}%</span>
+                    </div>
+                </td>
+            </tr>`;
+        });
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    });
+}
+
+loadBudget();
+loadMetrics();
+loadBudgetByTask();
+</script>
+{% endblock %}

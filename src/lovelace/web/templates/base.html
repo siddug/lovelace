@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Lovelace{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <style>
+        [hx-indicator] .htmx-indicator { display: none; }
+        .htmx-request .htmx-indicator { display: inline-block; }
+        .htmx-request.htmx-indicator { display: inline-block; }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body class="h-full bg-gray-900 text-gray-100">
+    <div class="flex h-full">
+        <!-- Sidebar -->
+        <nav class="w-56 bg-gray-800 border-r border-gray-700 flex flex-col">
+            <div class="p-4 border-b border-gray-700">
+                <h1 class="text-lg font-bold text-purple-400">Lovelace</h1>
+                <p class="text-xs text-gray-500">Long-Living Agent</p>
+            </div>
+            <div class="flex-1 p-2 space-y-1">
+                <a href="/" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'dashboard' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Dashboard
+                </a>
+                <a href="/tasks" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'tasks' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Tasks
+                </a>
+                <a href="/memory" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'memory' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Memory
+                </a>
+                <a href="/soul" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'soul' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Soul
+                </a>
+                <a href="/cron" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'cron' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Cron
+                </a>
+                <a href="/metrics" class="block px-3 py-2 rounded text-sm hover:bg-gray-700 {% if active == 'metrics' %}bg-gray-700 text-white{% else %}text-gray-300{% endif %}">
+                    Metrics
+                </a>
+            </div>
+            <div class="p-3 border-t border-gray-700">
+                <div id="health-status" hx-get="/api/health" hx-trigger="load, every 30s" hx-swap="innerHTML">
+                    <span class="text-xs text-gray-500">Loading...</span>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main content -->
+        <main class="flex-1 overflow-y-auto">
+            <div class="p-6">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Format health status response
+        document.body.addEventListener('htmx:afterSwap', function(evt) {
+            if (evt.detail.target.id === 'health-status') {
+                try {
+                    const data = JSON.parse(evt.detail.target.innerText);
+                    const color = data.status === 'ok' ? 'text-green-400' : 'text-yellow-400';
+                    evt.detail.target.innerHTML = `<span class="text-xs ${color}">&#9679; ${data.status}</span>`;
+                } catch(e) {}
+            }
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

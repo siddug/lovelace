@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+# Brain sandbox — minimal, no filesystem tools
+# Only has the agent runtime, no project files mounted
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    mistralai \
+    httpx \
+    && rm -rf /root/.cache
+
+# No volume mounts — brain has no filesystem access
+WORKDIR /app
+
+# The brain will be started with a specific command by the orchestrator
+CMD ["sleep", "infinity"]

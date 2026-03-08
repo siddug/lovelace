@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% set active = "tasks" %}
+{% block title %}Tasks — Lovelace{% endblock %}
+
+{% block content %}
+<div class="flex justify-between items-center mb-6">
+    <h2 class="text-2xl font-bold">Tasks</h2>
+    <button onclick="document.getElementById('new-task-modal').classList.remove('hidden')"
+            class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded text-sm font-medium">
+        + New Task
+    </button>
+</div>
+
+<!-- Filter tabs -->
+<div class="flex gap-2 mb-4">
+    <button class="filter-btn px-3 py-1 rounded text-sm bg-gray-700 text-white" data-status="">All</button>
+    <button class="filter-btn px-3 py-1 rounded text-sm bg-gray-800 text-gray-400 hover:bg-gray-700" data-status="pending">Pending</button>
+    <button class="filter-btn px-3 py-1 rounded text-sm bg-gray-800 text-gray-400 hover:bg-gray-700" data-status="in_progress">In Progress</button>
+    <button class="filter-btn px-3 py-1 rounded text-sm bg-gray-800 text-gray-400 hover:bg-gray-700" data-status="completed">Completed</button>
+    <button class="filter-btn px-3 py-1 rounded text-sm bg-gray-800 text-gray-400 hover:bg-gray-700" data-status="paused">Paused</button>
+</div>
+
+<!-- Task list -->
+<div id="task-list" class="space-y-2">
+    <div class="text-gray-500 text-sm">Loading...</div>
+</div>
+
+<!-- Task detail panel -->
+<div id="task-detail" class="hidden fixed right-0 top-0 w-1/2 h-full bg-gray-800 border-l border-gray-700 overflow-y-auto z-50">
+    <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+        <h3 id="detail-title" class="font-semibold">Task Details</h3>
+        <button onclick="document.getElementById('task-detail').classList.add('hidden')" class="text-gray-400 hover:text-white">&times;</button>
+    </div>
+    <div id="detail-messages" class="p-4 space-y-3"></div>
+    <div class="p-4 border-t border-gray-700">
+        <form id="send-message-form" class="flex gap-2">
+            <input type="text" id="new-message" placeholder="Send message to task..."
+                   class="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500">
+            <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded text-sm">Send & Run</button>
+        </form>
+    </div>
+</div>
+
+<!-- New task modal -->
+<div id="new-task-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div class="bg-gray-800 rounded-lg border border-gray-700 w-full max-w-md p-6">
+        <h3 class="font-semibold mb-4">Create New Task</h3>
+        <form id="create-task-form" class="space-y-3">
+            <input type="text" id="task-title" placeholder="Task title"
+                   class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500">
+            <textarea id="task-message" placeholder="Initial message (optional)" rows="3"
+                      class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"></textarea>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="document.getElementById('new-task-modal').classList.add('hidden')"
+                        class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded text-sm">Cancel</button>
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded text-sm">Create</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentFilter = '';
+let currentTaskId = null;
+
+function loadTasks(status = '') {
+    const url = status ? `/api/tasks?status=${status}` : '/api/tasks';
+    fetch(url).then(r => r.json()).then(tasks => {
+        const container = document.getElementById('task-list');
+        if (!tasks.length) {
+            container.innerHTML = '<div class="text-gray-500 text-sm p-4">No tasks found.</div>';
+            return;
+        }
+        const statusColors = {
+            completed: 'bg-green-900 text-green-300',
+            in_progress: 'bg-blue-900 text-blue-300',
+            pending: 'bg-gray-700 text-gray-300',
+            paused: 'bg-yellow-900 text-yellow-300',
+            failed: 'bg-red-900 text-red-300',
+        };
+        container.innerHTML = tasks.map(t => {
+            const cls = statusColors[t.status] || 'bg-gray-700';
+            const created = t.created_at ? new Date(t.created_at).toLocaleString() : '';
+            return `<div class="bg-gray-800 border border-gray-700 rounded-lg p-4 hover:border-gray-600 cursor-pointer" onclick="showTask('${t.id}')">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h4 class="font-medium text-white">${t.title || '(untitled)'}</h4>
+                        <span class="text-xs text-gray-500">${t.id.slice(0,8)}... &middot; ${created}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono text-xs text-gray-400">${(t.tokens_used || 0).toLocaleString()} tok</span>
+                        <span class="px-2 py-0.5 rounded text-xs ${cls}">${t.status}</span>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+    });
+}
+
+function showTask(taskId) {
+    currentTaskId = taskId;
+    document.getElementById('task-detail').classList.remove('hidden');
+    fetch(`/api/tasks/${taskId}`).then(r => r.json()).then(task => {
+        document.getElementById('detail-title').textContent = task.title || '(untitled)';
+    });
+    fetch(`/api/tasks/${taskId}/messages`).then(r => r.json()).then(msgs => {
+        const container = document.getElementById('detail-messages');
+        container.innerHTML = msgs.map(m => {
+            const isUser = m.role === 'user';
+            const bg = isUser ? 'bg-gray-700' : 'bg-purple-900/30';
+            const label = isUser ? 'User' : 'Lovelace';
+            return `<div class="${bg} rounded-lg p-3">
+                <div class="text-xs text-gray-400 mb-1">${label}</div>
+                <div class="text-sm whitespace-pre-wrap">${m.content || ''}</div>
+            </div>`;
+        }).join('');
+    });
+}
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => {
+            b.className = 'filter-btn px-3 py-1 rounded text-sm bg-gray-800 text-gray-400 hover:bg-gray-700';
+        });
+        btn.className = 'filter-btn px-3 py-1 rounded text-sm bg-gray-700 text-white';
+        currentFilter = btn.dataset.status;
+        loadTasks(currentFilter);
+    });
+});
+
+document.getElementById('create-task-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('task-title').value;
+    const message = document.getElementById('task-message').value;
+    if (!title) return;
+    await fetch('/api/tasks', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title, message}),
+    });
+    document.getElementById('new-task-modal').classList.add('hidden');
+    document.getElementById('task-title').value = '';
+    document.getElementById('task-message').value = '';
+    loadTasks(currentFilter);
+});
+
+document.getElementById('send-message-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('new-message').value;
+    if (!msg || !currentTaskId) return;
+    document.getElementById('new-message').value = '';
+    const resp = await fetch(`/api/tasks/${currentTaskId}/run`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message: msg}),
+    });
+    showTask(currentTaskId);
+});
+
+loadTasks();
+setInterval(() => loadTasks(currentFilter), 15000);
+</script>
+{% endblock %}
